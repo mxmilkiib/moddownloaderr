@@ -58,6 +58,11 @@ Mod Downloaderr options:
    -m <module>     Search in module database (Title and Filename)
    -g [<genrenum>] Download a specific genre. Either enter the modarchive.org
                      genres number, or select from a list.
+   -f <ext[,ext]>  Only download modules with these file extensions.
+                     Use a comma-separated list or repeat the option,
+                     e.g. -f it,xm or -f it -f xm. Case-insensitive;
+                     a leading "." or "*." is ignored. Quote forms such
+                     as "*.it" so the shell does not expand them.
    -d              Enable debug message output.
 
 Hint: Use + symbol instead blankspaces in search strings.
@@ -132,6 +137,57 @@ EOF
 }
 
 
+# Filter URLs by requested Filename Extensions.
+filter_by_format()
+{
+  if [ -z "$FORMATREGEX" ]; then
+    cat
+  else
+    grep -iE "#[^#]*\.(${FORMATREGEX})\$"
+  fi
+}
+
+
+# Check one Filename for Random Mode.
+format_matches()
+{
+  [ -z "$FORMATREGEX" ] && return 0
+  printf '%s\n' "$1" | grep -qiE "\.(${FORMATREGEX})\$"
+}
+
+
+# Extract Download URLs from a Listing Page.
+extract_download_links()
+{
+    grep href | sed 's/href=/\n/g' | sed 's/>/\n/g' | grep downloads.php | sed 's/\"//g' | sed 's/'\''//g'|cut -d " " -f 1| uniq
+}
+
+
+# Add requested Filename Extensions to the Format Filter.
+add_formats()
+{
+  FORMATINPUT=$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr ',' ' ')
+  FORMATCOUNT=""
+  for FORMAT in $FORMATINPUT; do
+    FORMAT=$(printf '%s' "$FORMAT" | sed 's/^\*\.//; s/^\.//')
+    if [[ ! $FORMAT =~ ^[a-z0-9]+$ ]]; then
+      echo "Invalid format: $FORMAT"
+      exit 1
+    fi
+    FORMATCOUNT=true
+    case " $FORMATS " in
+      *" $FORMAT "*) ;;
+      *) FORMATS="${FORMATS:+$FORMATS }$FORMAT" ;;
+    esac
+  done
+  if [ -z "$FORMATCOUNT" ]; then
+    echo "No valid format supplied (example: -f it,xm)"
+    exit 1
+  fi
+  FORMATREGEX=${FORMATS// /|}
+}
+
+
 create_playlist()
 {
   PLAYLIST=""
@@ -139,7 +195,7 @@ create_playlist()
   # TODO implement moddownloaderr instance specific download playlists
 
   if [ -z "$PAGES" ]; then
-    PLAYLIST=$(wget -o /dev/null -O - "${MODURL}" | grep href | sed 's/href=/\n/g' | sed 's/>/\n/g' | grep downloads.php | sed 's/\"//g' | sed 's/'\''//g'|cut -d " " -f 1| uniq)
+    PLAYLIST=$(wget -o /dev/null -O - "${MODURL}" | extract_download_links)
   else
     echo "Need to download ${PAGES} pages of results. This may take a while..."
     for (( PLPAGE = 1; PLPAGE <= PAGES; PLPAGE ++ ))
@@ -147,16 +203,16 @@ create_playlist()
       (( PERCENT = PLPAGE * 100 / PAGES ))
       echo -ne "${PERCENT}% completed\r"
       PLPAGEARG="&page=$PLPAGE";
-      LIST=$(wget -o /dev/null -O - "${MODURL}${PLPAGEARG}"| grep href | sed 's/href=/\n/g' | sed 's/>/\n/g' | grep downloads.php | sed 's/\"//g' | sed 's/'\''//g'|cut -d " " -f 1| uniq )
+      LIST=$(wget -o /dev/null -O - "${MODURL}${PLPAGEARG}" | extract_download_links)
       PLAYLIST=$(printf "${PLAYLIST}\n${LIST}")
     done
     echo ""
   fi
   [ ! -d /tmp/moddownloaderr ] && mkdir /tmp/moddownloaderr;
   if [ -z $SHUFFLE ]; then
-    echo "$PLAYLIST" | sed '/^$/d' > $PLAYLISTFILE
+    echo "$PLAYLIST" | sed '/^$/d' | filter_by_format > $PLAYLISTFILE
   else
-    echo "$PLAYLIST" | sed '/^$/d' | awk 'BEGIN { srand() } { print rand() "\t" $0 }' | sort -n | cut -f2- > $PLAYLISTFILE
+    echo "$PLAYLIST" | sed '/^$/d' | filter_by_format | awk 'BEGIN { srand() } { print rand() "\t" $0 }' | sort -n | cut -f2- > $PLAYLISTFILE
   fi
 }
 
@@ -209,7 +265,7 @@ echo "ModArchive Downloaderr"
 
 TRACKSMAXNUM=9999
 
-while getopts ":hrm:n:a:s:p:gd" OPTION
+while getopts ":hm:n:a:s:p:gf:d" OPTION
 do
   case $OPTION in
     h)
@@ -297,6 +353,11 @@ do
       [ $MDDEBUG ] && echo DEBUG tracksmaxnum: $TRACKSMAXNUM && echo
       ;;
 
+    f)
+      add_formats "$OPTARG"
+      [ $MDDEBUG ] && echo DEBUG formats: $FORMATS
+      ;;
+
     g)
       GENRENUM=""
       NEXTARG="${!OPTIND}"
@@ -369,6 +430,12 @@ while [ $LOOP = "true" ]; do
   fi
 
   MODFILE=$(echo "$SONGURL" | cut -d "#" -f 2)
+  if [ -n "$RANDOMSONG" ] && ! format_matches "$MODFILE"; then
+    echo " - skipping $MODFILE (format not requested)"
+    sleep 1
+    continue
+  fi
+
   if [ ! -e "${MODPATH}/${MODFILE}" ]; then
     echo "/$TRACKSFOUND - Downloading $SONGURL to $MODPATH/$MODFILE";
     wget -o /dev/null -O "${MODPATH}/${MODFILE}" "$SONGURL";

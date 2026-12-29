@@ -47,6 +47,11 @@ Mod Downloaderr options:
    -m <module>     Search in module database (Title and Filename)
    -g [<genrenum>] Download a specific genre. Either enter the modarchive.org
                      genres number, or select from a list.
+   -f <ext[,ext]>  Only download modules with these file extensions.
+                     Use a comma-separated list or repeat the option,
+                     e.g. -f it,xm or -f it -f xm. Case-insensitive;
+                     a leading "." or "*." is ignored. Quote forms such
+                     as "*.it" so the shell does not expand them.
    -d              Enable debug message output.
    
 Hint: Use + symbol instead blankspaces in search strings.
