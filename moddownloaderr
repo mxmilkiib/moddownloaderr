@@ -357,7 +357,6 @@ while [ $LOOP = "true" ]; do
     SONGURL=$(wget -o /dev/null -O - "$MODURL" | sed 's/href=\"/href=\"\n/g' | sed 's/\">/\n\">/g' | grep downloads.php | head -n 1);
     echo -n $COUNTER
     let COUNTER=$COUNTER+1
-    [ $TRACKSFOUND -gt 0 ] && [ $COUNTER -gt $TRACKSFOUND ] && LOOP="false"
   fi
 
   MODFILE=$(echo "$SONGURL" | cut -d "#" -f 2)
