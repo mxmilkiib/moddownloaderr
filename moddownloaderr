@@ -272,6 +272,7 @@ create_playlist()
     echo ""
   fi
   [ ! -d /tmp/moddownloaderr ] && mkdir /tmp/moddownloaderr;
+  TRACKSPREFORMAT=$(echo "$PLAYLIST" | sed '/^$/d' | wc -l | awk '{print $1}')
   if [ -z $SHUFFLE ]; then
     echo "$PLAYLIST" | sed '/^$/d' | filter_by_format > $PLAYLISTFILE
   else
@@ -484,6 +485,17 @@ if [ -z $RANDOMSONG ]; then
   [ $MDDEBUG ] && echo DEBUG playlist file: $PLAYLISTFILE
   TRACKSFOUND=$(wc -l ${PLAYLISTFILE} | cut -d " " -f 1)
   echo "There are ${TRACKSFOUND} tracks in the download queue"
+  if [ "$TRACKSFOUND" -eq 0 ]; then
+    echo "Nothing to download: no modules were queued."
+    [ "$RATINGFILTER" = "true" ] && echo "Rating filter: $RATEMIN to $RATEMAX (unrated modules excluded)"
+    [ -n "$FORMATREGEX" ] && echo "Format filter: $FORMATS"
+    if [ "$RATINGFILTER" = "true" ] && [ "$TRACKSPREFORMAT" -eq 0 ]; then
+      echo "No rated modules matched the rating filter."
+    elif [ -n "$FORMATREGEX" ]; then
+      echo "${TRACKSPREFORMAT} module(s) remained before format filtering."
+    fi
+    exit 0
+  fi
   [ $MDDEBUG ] && echo
   TFLEN=${#TRACKSFOUND}
   [ $MDDEBUG ] && echo DEBUG tracks found number columns: $TFLEN
@@ -505,6 +517,12 @@ while [ $LOOP = "true" ]; do
     SONGURL=$(wget -o /dev/null -O - "$MODURL" | sed 's/href=\"/href=\"\n/g' | sed 's/\">/\n\">/g' | grep downloads.php | head -n 1);
     echo -n $COUNTER
     let COUNTER=$COUNTER+1
+  fi
+
+  if [ -z "$SONGURL" ]; then
+    echo " - unable to resolve a module URL, skipping"
+    [ -n "$RANDOMSONG" ] && sleep 2
+    continue
   fi
 
   MODFILE=$(echo "$SONGURL" | cut -d "#" -f 2)
