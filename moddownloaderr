@@ -298,8 +298,13 @@ do
       ;;
 
     g)
-      GENRENUM=${@:$OPTIND}
-      if [ -z $GENRENUM ]; then
+      GENRENUM=""
+      NEXTARG="${!OPTIND}"
+      if [ -n "$NEXTARG" ] && [[ "$NEXTARG" != -* ]]; then
+        GENRENUM=$NEXTARG
+        OPTIND=$((OPTIND + 1))
+      fi
+      if [ -z "$GENRENUM" ]; then
         echo_genres
         echo "What genre do you wish to download? (enter a number from above)"
         GENRENUM=0
@@ -308,6 +313,10 @@ do
           read -p "> " GENRENUM
           [ -z "${possiblegenres[$GENRENUM]}" ] && printf '\e[A\e[K'
         done
+      elif [ -z "${possiblegenres[$GENRENUM]}" ]; then
+        echo "Unknown genre number: $GENRENUM"
+        echo_genres
+        exit 1
       fi
       [ $MDDEBUG ] && echo DEBUG genrenum: $GENRENUM
       echo You have selected to download: ${possiblegenres[$GENRENUM]}
