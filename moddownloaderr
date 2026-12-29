@@ -63,6 +63,10 @@ Mod Downloaderr options:
                      e.g. -f it,xm or -f it -f xm. Case-insensitive;
                      a leading "." or "*." is ignored. Quote forms such
                      as "*.it" so the shell does not expand them.
+   -r <rating>     Only download rated modules matching a rating filter:
+                     7 exact rating, 2-5 inclusive range, 7+ seven or more.
+                     Ratings are available in artist, module, genre and
+                     new-additions listings. Unrated modules are excluded.
    -d              Enable debug message output.
 
 Hint: Use + symbol instead blankspaces in search strings.
@@ -156,10 +160,38 @@ format_matches()
 }
 
 
+# Filter Search Result Rows by Rating.
+filter_by_rating()
+{
+  awk -v minr="$RATEMIN" -v maxr="$RATEMAX" '
+    /<tr>/ { inrow=1; url=""; rating=""; next }
+    inrow {
+      if (match($0, /https:\/\/api\.modarchive\.org\/downloads\.php\?moduleid=[0-9]+#[^"]+/)) {
+        url = substr($0, RSTART, RLENGTH)
+      }
+      if (match($0, /Rated<\/a> [0-9]+([.][0-9]+)? \/ [0-9]+/)) {
+        s = substr($0, RSTART, RLENGTH)
+        split(s, parts, " ")
+        rating = parts[2]
+      }
+      if ($0 ~ /Unrated<\/a>/) { rating = "" }
+    }
+    /<\/tr>/ {
+      if (url != "" && rating != "" && (rating+0) >= (minr+0) && (rating+0) <= (maxr+0)) print url
+      inrow = 0
+    }
+  '
+}
+
+
 # Extract Download URLs from a Listing Page.
 extract_download_links()
 {
+  if [ "$RATINGFILTER" = "true" ]; then
+    filter_by_rating
+  else
     grep href | sed 's/href=/\n/g' | sed 's/>/\n/g' | grep downloads.php | sed 's/\"//g' | sed 's/'\''//g'|cut -d " " -f 1| uniq
+  fi
 }
 
 
@@ -185,6 +217,37 @@ add_formats()
     exit 1
   fi
   FORMATREGEX=${FORMATS// /|}
+}
+
+
+# Parse Exact, Range, and Minimum Rating Filters.
+parse_rating_filter()
+{
+  RATEINPUT=$1
+  if [[ $RATEINPUT =~ ^[0-9]+([.][0-9]+)?\+$ ]]; then
+    RATEMIN=${RATEINPUT%+}
+    RATEMAX=10
+  elif [[ $RATEINPUT =~ ^[0-9]+([.][0-9]+)?-[0-9]+([.][0-9]+)?$ ]]; then
+    RATEMIN=${RATEINPUT%-*}
+    RATEMAX=${RATEINPUT#*-}
+  elif [[ $RATEINPUT =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    RATEMIN=$RATEINPUT
+    RATEMAX=$RATEINPUT
+  else
+    echo "Invalid rating filter: $RATEINPUT (use 7, 2-5, or 7+)"
+    exit 1
+  fi
+
+  if ! awk -v minr="$RATEMIN" -v maxr="$RATEMAX" 'BEGIN { exit !(minr >= 0 && maxr <= 10) }'; then
+    echo "Rating filter must stay within 0-10: $RATEINPUT"
+    exit 1
+  fi
+  if awk -v minr="$RATEMIN" -v maxr="$RATEMAX" 'BEGIN { exit !(minr > maxr) }'; then
+    RATETMP=$RATEMIN
+    RATEMIN=$RATEMAX
+    RATEMAX=$RATETMP
+  fi
+  RATINGFILTER=true
 }
 
 
@@ -265,7 +328,7 @@ echo "ModArchive Downloaderr"
 
 TRACKSMAXNUM=9999
 
-while getopts ":hm:n:a:s:p:gf:d" OPTION
+while getopts ":hm:n:a:s:p:gf:r:d" OPTION
 do
   case $OPTION in
     h)
@@ -280,6 +343,7 @@ do
       ;;
 
     s)
+      RATINGCAPABLE=false
       case $OPTARG in
         uploads)
           echo Program mode: uploads - latest 80 uploads
@@ -289,6 +353,7 @@ do
           ;;
         new)
           echo Program mode: new - latest 150 uploads
+          RATINGCAPABLE=true
           set_modpath
           MODURL="http://modarchive.org/index.php?request=search&search_type=new_additions"
           pages_parse
@@ -331,6 +396,7 @@ do
       ;;
 
     a)
+      RATINGCAPABLE=true
       set_modpath
       # [ $MDDEBUG ] && echo DEBUG option: $OPTION"
       # [ $MDDEBUG ] && echo DEBUG optarg: $OPTARG"
@@ -342,6 +408,7 @@ do
       ;;
 
     m)
+      RATINGCAPABLE=true
       set_modpath
       MODURL="http://modarchive.org/index.php?request=search&query=${OPTARG}&submit=Find&search_type=filename_or_songtitle"
       pages_parse
@@ -356,6 +423,11 @@ do
     f)
       add_formats "$OPTARG"
       [ $MDDEBUG ] && echo DEBUG formats: $FORMATS
+      ;;
+
+    r)
+      parse_rating_filter "$OPTARG"
+      [ $MDDEBUG ] && echo DEBUG rating filter: $RATEMIN to $RATEMAX
       ;;
 
     g)
@@ -379,6 +451,7 @@ do
         echo_genres
         exit 1
       fi
+      RATINGCAPABLE=true
       [ $MDDEBUG ] && echo DEBUG genrenum: $GENRENUM
       echo You have selected to download: ${possiblegenres[$GENRENUM]}
       set_modpath
@@ -396,6 +469,11 @@ done
 
 if [ -z $MODURL ]; then
   usage
+  exit 1
+fi
+
+if [ "$RATINGFILTER" = "true" ] && [ "$RATINGCAPABLE" != "true" ]; then
+  echo "Rating filtering is available only for artist, module, genre, and new-additions searches."
   exit 1
 fi
 

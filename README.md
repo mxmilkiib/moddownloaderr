@@ -52,6 +52,10 @@ Mod Downloaderr options:
                      e.g. -f it,xm or -f it -f xm. Case-insensitive;
                      a leading "." or "*." is ignored. Quote forms such
                      as "*.it" so the shell does not expand them.
+   -r <rating>     Only download rated modules matching a rating filter:
+                     7 exact rating, 2-5 inclusive range, 7+ seven or more.
+                     Ratings are available in artist, module, genre and
+                     new-additions listings. Unrated modules are excluded.
    -d              Enable debug message output.
    
 Hint: Use + symbol instead blankspaces in search strings.
