@@ -64,7 +64,7 @@ Hint: Use + symbol instead blankspaces in search strings.
 
 Hint 2: If you're running Mac OSX, you must first run this command before the
 script will run:
-  function _wget() { curl "${1}" -o $(basename "${1}") ; }; alias wget='_wget'
+  function _wget() { curl "\${1}" -o \$(basename "\${1}") ; }; alias wget='_wget'
 
 Hint 3: Use 'MDDEBUG=1 moddownloaderr' to enable debug output.
 
